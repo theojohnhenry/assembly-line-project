@@ -1,0 +1,16 @@
+# Smoke test: one tiny instance
+instances = ["MERTENS"]   # empty list = all
+runs      = [1]           # empty list = all
+processes = 2             # license allows 2 sessions
+
+[folders]
+output = "../../results/test1"
+
+[balancing]
+input      = "../../data/generated_extended_instances"
+time_limit = 120
+
+[rebalancing]
+input            = "../../data/balanced_instances"
+time_limit_try   = 120
+time_limit_final = 300

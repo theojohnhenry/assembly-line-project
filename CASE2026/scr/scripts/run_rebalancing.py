@@ -41,7 +41,13 @@ from collections import deque
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 import multiprocessing as mp
+from settings import load_settings
+# Settings
 
+base_folder = os.path.dirname(os.path.abspath(__file__))
+SETTINGS = load_settings(os.path.join(base_folder, "experiment.toml"))
+
+          
 # Objective weights: workload fairness, ergonomic fairness, and preservation.
 ALPHA = 1/3
 BETA  = 1/3
@@ -49,21 +55,21 @@ GAMMA = 1/3
 
 # A short solve is used to identify the minimum feasible workforce. The selected
 # workforce is then solved once with the final time limit.
-TIME_LIMIT_PER_TRY = 120     # seconds
-TIME_LIMIT_FINAL   = 5400   # seconds
+TIME_LIMIT_PER_TRY = SETTINGS["rebalancing"]["time_limit_try"] # seconds
+TIME_LIMIT_FINAL   = SETTINGS["rebalancing"]["time_limit_final"] #  seconds
 MIP_FOCUS          = 1       # find feasible solutions earlier
 
 # Keep the thread count per model low when several instances run in parallel.
 GUROBI_THREADS_PER_PROCESS = 1
-N_PROCESSES = None  # e.g., 12 to use all logical cores on your i5-1245U
+N_PROCESSES = SETTINGS["processes"]  # e.g., 12 to use all logical cores on your i5-1245U
 PRINT_DONE_PER_FILE = True
 
 
 # Paths are resolved relative to this script so it can run from any directory.
 base_folder = os.path.dirname(__file__)
-instances_folder = os.path.join(base_folder, "generated_csv_balanced_USED")        # balancing outputs
-results_folder   = os.path.join(base_folder, "results_rebalancing_K30_checkreview")       # outputs
-params_xlsx      = os.path.join(base_folder, "Scholl_parameters.xlsx")
+instances_folder = os.path.join(base_folder, SETTINGS["rebalancing"]["input"])
+results_folder   = os.path.join(base_folder, SETTINGS["folders"]["output"], "rebalancing")
+params_xlsx      = os.path.join(base_folder, "../../data/Scholl_parameters.xlsx")
 os.makedirs(results_folder, exist_ok=True)
 
 AREA_MAP = {"external": 0, "internal": 1}
@@ -502,7 +508,7 @@ def _process_one_file(args: Dict) -> Dict:
             "input_file": os.path.basename(file),
         }
 
-def run_all_rebalancing_parallel():
+def run_selected_rebalancing():
     """Solve all balancing-output CSV files and save a combined summary."""
     if not os.path.isdir(instances_folder):
         raise FileNotFoundError(f"Input folder not found: {instances_folder}")
@@ -515,6 +521,17 @@ def run_all_rebalancing_parallel():
     # Keep only balancing outputs that expose run and station metadata.
     files = [f for f in files if "_run" in os.path.basename(f).lower() and "_s" in os.path.basename(f).lower()]
     files = sorted(files)
+
+    wanted = [name.upper() for name in SETTINGS["instances"]]
+    selected = []
+    for f in files:
+        inst, _, run = parse_balancing_filename(f)
+        if wanted and inst.upper() not in wanted:
+            continue
+        if SETTINGS["runs"] and run not in SETTINGS["runs"]:
+            continue
+        selected.append(f)
+    files = selected
 
     print(f"[REB-MP] Found {len(files)} balancing-output CSVs in {instances_folder}")
     print(f"[REB-MP] Loaded CT_reb for {len(ct_reb_map)} instances from {params_xlsx}")
@@ -568,4 +585,4 @@ def run_all_rebalancing_parallel():
         print("[REB-MP] Done.")
 
 if __name__ == "__main__":
-    run_all_rebalancing_parallel()
+    run_selected_rebalancing()

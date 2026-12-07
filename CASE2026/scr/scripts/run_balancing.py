@@ -56,8 +56,9 @@ N_PROCESSES = 4  # e.g., 4
 
 # -------------------- IO paths (relative to this file) --------------------
 BASE_DIR = os.path.dirname(__file__)
-INSTANCES_DIR = os.path.join(BASE_DIR, "generated_csv")
-PARAMETERS_XLSX = os.path.join(BASE_DIR, "Scholl_parameters.xlsx")
+PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, "..", ".."))
+INSTANCES_DIR = os.path.join(PROJECT_ROOT, "data", "generated_extended_instances")
+PARAMETERS_XLSX = os.path.join(PROJECT_ROOT, "data", "Scholl_parameters.xlsx")
 OUTPUT_DIR = os.path.join(BASE_DIR, "generated_csv_balanced_mp")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 

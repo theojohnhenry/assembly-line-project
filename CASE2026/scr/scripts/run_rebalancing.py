@@ -44,16 +44,32 @@ import multiprocessing as mp
 from scipy.stats import norm
 from settings import load_settings
 
-# Reliability
-alpha = 0.15
-z_alpha = norm.ppf(1 - alpha)
-
-CV = 0.03
 # Settings
-
 base_folder = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = load_settings(os.path.join(base_folder, "experiment.toml"))
 
+# Reliability
+alpha_levels = {
+    "low": 0.15,
+    "medium": 0.1,
+    "high": 0.05,
+}
+
+alpha_level = alpha_levels[SETTINGS["rebalancing"]["alpha"]]
+
+z_alpha = norm.ppf(1 - alpha_level)
+
+# Coefficient of variation
+var_level = SETTINGS["rebalancing"]["variability_level"]
+
+CV_INTERVALS = {
+    "low": (0.0, 0.3),
+    "high": (0.3, 0.6),
+    "random": (0.0, 0.6)
+}
+
+rng = np.random.default_rng(seed=123)
+CV = rng.uniform(CV_INTERVALS[var_level][0], CV_INTERVALS[var_level][1])
           
 # Objective weights: workload fairness, ergonomic fairness, and preservation.
 ALPHA = 1/3
@@ -75,7 +91,7 @@ PRINT_DONE_PER_FILE = True
 # Paths are resolved relative to this script so it can run from any directory.
 base_folder = os.path.dirname(__file__)
 instances_folder = os.path.join(base_folder, SETTINGS["rebalancing"]["input"])
-results_folder   = os.path.join(base_folder, SETTINGS["folders"]["output"], "rebalancing")
+results_folder   = os.path.join(base_folder, SETTINGS["folders"]["output"], f"rebalancing_CV={CV:.3f}_alpha={alpha_level:.3f}")
 params_xlsx      = os.path.join(base_folder, "../../data/Scholl_parameters.xlsx")
 os.makedirs(results_folder, exist_ok=True)
 
@@ -601,6 +617,10 @@ def run_selected_rebalancing():
     # Store both successful runs and diagnostic rows for skipped/failed files.
     if all_rows:
         summary_path = os.path.join(results_folder, "rebalancing_batch_summary.csv")
+        for row in all_rows:
+            row["variability_level"] = var_level
+            row["CV"] = CV
+            row["alpha"] = alpha_level
         pd.DataFrame(all_rows).to_csv(summary_path, index=False)
         print(f"[REB-MP] Batch summary saved to {summary_path}")
 

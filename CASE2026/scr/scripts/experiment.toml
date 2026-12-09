@@ -1,16 +1,18 @@
 # Smoke test: one tiny instance
-instances = ["MERTENS", "JACKSON"]   # empty list = all
+instances = ["BOWMAN8", "MERTENS", "JACKSON"]   # empty list = all
 runs      = [1]           # empty list = all
 processes = 2             # license allows 2 sessions
 
 [folders]
-output = "../../results/test2"
+output = "../../results/stochastic_exp1"
 
 [balancing]
 input      = "../../data/generated_extended_instances"
 time_limit = 120
 
 [rebalancing]
-input            = "../../data/balanced_instances"
-time_limit_try   = 120
-time_limit_final = 300
+input               = "../../data/balanced_instances"
+time_limit_try      = 120
+time_limit_final    = 300
+variability_level   = "low"     # low, high, random
+alpha               = "low"     # low, medium, high

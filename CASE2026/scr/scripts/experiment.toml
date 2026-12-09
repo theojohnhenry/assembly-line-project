@@ -1,5 +1,5 @@
 # Smoke test: one tiny instance
-instances = ["BOWMAN8", "MERTENS", "JACKSON"]   # empty list = all
+instances = ["ARC83", "BOWMAN8", "BUXEY", "GUNTHER", "HAHN", "HESKIA", "JACKSON", "JAESCHKE", "KILBRID", "LUTZ1", "LUTZ2", "LUTZ3", "MANSOOR", "MERTENS", "MITCHELL", "MUKHERJE", "ROSZIEG", "SAWYER30", "TONGE70"]   # empty list = all
 runs      = [1]           # empty list = all
 processes = 2             # license allows 2 sessions
 

@@ -30,7 +30,7 @@ small, configurable thread count to avoid CPU oversubscription.
 
 import gurobipy as gp
 import numpy as np
-from gurobipy import GRB
+from gurobipy import GRB, nlfunc
 import pandas as pd
 import ast
 import os
@@ -41,7 +41,14 @@ from collections import deque
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
 import multiprocessing as mp
+from scipy.stats import norm
 from settings import load_settings
+
+# Reliability
+alpha = 0.15
+z_alpha = norm.ppf(1 - alpha)
+
+CV = 0.03
 # Settings
 
 base_folder = os.path.dirname(os.path.abspath(__file__))
@@ -182,6 +189,10 @@ def solve_rebalancing(df: pd.DataFrame,
     ergo_dict = dict(zip(df_local["task_id"].astype(int), df_local["ergonomic_value"].astype(float)))
     area_dict = dict(zip(df_local["task_id"].astype(int), df_local["area_binary"].astype(int)))
     preds_dict = {int(row["task_id"]): list(row["predecessors"]) for _, row in df_local.iterrows()}
+    sigma_dict = {
+        i: CV * time_dict[i]
+        for i in tasks
+    }
 
     df_idx = df_local.set_index("task_id", drop=False)
 
@@ -195,7 +206,7 @@ def solve_rebalancing(df: pd.DataFrame,
     # processing time, ergonomic load, and structural degree in the precedence
     # graph. K_RELEVANT controls the fraction included in the similarity term.
     USE_RELEVANT_SUBSET = True
-    K_RELEVANT = 0.30
+    K_RELEVANT = 1
     MAX_TIB = None
 
     indeg = {t: len(preds_dict[t]) for t in tasks}
@@ -252,6 +263,11 @@ def solve_rebalancing(df: pd.DataFrame,
     Eint = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="Eint")
     E    = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="E")
 
+    # Combined variances
+    Vext = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="Vext")
+    Vint = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="Vint")
+    V = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="V")
+
     devT_ext = m.addVars(stations, lb=0.0, name="devT_ext")
     devT_int = m.addVars(stations, lb=0.0, name="devT_int")
     devT_al  = m.addVars(stations, lb=0.0, name="devT_alone")
@@ -290,12 +306,22 @@ def solve_rebalancing(df: pd.DataFrame,
         m.addConstr(Eint[s] == gp.quicksum(ergo_dict[i] * z[i, s] for i in tasks if area_dict[i] == 1), name=f"Eint_def_{s}")
         m.addConstr(E[s]    == Eext[s] + Eint[s], name=f"E_def_{s}")
 
+        # Variance
+        m.addConstr(Vext[s] == gp.quicksum(sigma_dict[i]**2 * z[i, s] for i in tasks if area_dict[i] == 0), name=f"Vext_def_{s}")
+        m.addConstr(Vint[s] == gp.quicksum(sigma_dict[i]**2 * z[i, s] for i in tasks if area_dict[i] == 0), name=f"Vint_def_{s}")
+        m.addConstr(V[s]    == Vext[s] + Vint[s], name=f"V_def_{s}")
+
         # A single worker has CT capacity; two workers have 2*CT in total.
-        m.addConstr(W[s] <= cycle_time * (2 - u[s]), name=f"station_capacity_{s}")
-        # Each area has CT capacity with two workers. With one worker, the two
-        # areas may be combined, so the per-area upper bound becomes 2*CT.
-        m.addConstr(Wext[s] <= cycle_time * (1 + u[s]), name=f"area_cap_ext_{s}")
-        m.addConstr(Wint[s] <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
+        # m.addConstr(W[s] <= cycle_time * (2 - u[s]), name=f"station_capacity_{s}")
+        # # Each area has CT capacity with two workers. With one worker, the two
+        # # areas may be combined, so the per-area upper bound becomes 2*CT.
+        # m.addConstr(Wext[s] <= cycle_time * (1 + u[s]), name=f"area_cap_ext_{s}")
+        # m.addConstr(Wint[s] <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
+
+        # Chance-constrained formulation
+        m.addConstr(W[s] + z_alpha * nlfunc.sqrt(V[s]) <= cycle_time * (2 - u[s]), name=f"station_capacity_{s}")
+        m.addConstr(Wext[s] + z_alpha * nlfunc.sqrt(Vext[s]) <= cycle_time * (1 + u[s]), name=f"area_cap_ext_{s}")
+        m.addConstr(Wint[s] + z_alpha * nlfunc.sqrt(Vint[s]) <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
 
         # External-area deviations are active only at two-worker stations.
         m.addConstr(devT_ext[s] >=  Wext[s] - Tavg - Mwork * u[s])

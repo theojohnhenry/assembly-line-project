@@ -36,13 +36,18 @@ from collections import deque
 from typing import Dict, List, Tuple
 import multiprocessing as mp
 from datetime import datetime
+from settings import load_settings #imports the loadsetting function from settings script.
+# -------- settings and paths ---------
+BASE_DIR = os.path.dirname(__file__)
+SETTINGS = load_settings(os.path.join(BASE_DIR, "experiment.toml"))
+
 
 # -------------------- Objective weights --------------------
 ALPHA = 0.5  # workload fairness weight
 BETA  = 0.5  # ergonomic fairness weight
 
 # -------------------- solve policy --------------------
-TIME_LIMIT_PER_TRY = 120     # seconds per try: we only need a feasible previous allocation
+TIME_LIMIT_PER_TRY = SETTINGS["balancing"]["time_limit"]     # seconds per try: we only need a feasible previous allocation
 MIP_FOCUS          = 1       # focus on feasibility
 
 # -------------------- parallel policy --------------------
@@ -52,14 +57,12 @@ MIP_FOCUS          = 1       # focus on feasibility
 GUROBI_THREADS_PER_PROCESS = 1
 
 # Number of Python worker processes. Set to None for a conservative automatic value.
-N_PROCESSES = 4  # e.g., 4
+N_PROCESSES = SETTINGS["processes"]  # e.g., 4
 
 # -------------------- IO paths (relative to this file) --------------------
-BASE_DIR = os.path.dirname(__file__)
-PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, "..", ".."))
-INSTANCES_DIR = os.path.join(PROJECT_ROOT, "data", "generated_extended_instances")
-PARAMETERS_XLSX = os.path.join(PROJECT_ROOT, "data", "Scholl_parameters.xlsx")
-OUTPUT_DIR = os.path.join(BASE_DIR, "generated_csv_balanced_mp")
+INSTANCES_DIR = os.path.join(BASE_DIR, SETTINGS["balancing"]["input"])
+PARAMETERS_XLSX = os.path.join(BASE_DIR, "../../data/Scholl_parameters.xlsx")
+OUTPUT_DIR = os.path.join(BASE_DIR, SETTINGS["folders"]["output"], "balancing")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Binary encoding used by the model; labels must match the input CSVs exactly.
@@ -408,7 +411,7 @@ def _process_one_instance(job: Dict) -> List[Dict]:
     return summary_rows
 
 # -------------------- main parallel runner --------------------
-def run_all_instances_parallel():
+def run_selected_instances(): # asd name change
     """Build the experiment jobs, run them in parallel, and save a summary."""
     if not os.path.isdir(INSTANCES_DIR):
         raise FileNotFoundError(
@@ -426,9 +429,13 @@ def run_all_instances_parallel():
 
     # The spreadsheet is authoritative: unrelated CSVs are ignored.
     jobs: List[Dict] = []
+    wanted = [name.upper() for name in SETTINGS["instances"]] #asd
     for _, row in params.iterrows():
         inst = str(row["Inst_name"]).strip()
         inst_key = inst.upper()
+        if wanted and inst_key not in wanted: #asd
+            continue #asd
+
         if inst_key not in csv_idx:
             # still return a summary line so you see it in the summary csv
             jobs.append({
@@ -442,6 +449,9 @@ def run_all_instances_parallel():
 
         station_list = [int(row["st1"]), int(row["st2"]), int(row["st3"])]
         runs = [(k, S) for k, S in enumerate(station_list, start=1)]  # worker will skip S<=0
+        if SETTINGS["runs"]:
+            runs = [(k, S) for k, S in runs if k in SETTINGS["runs"]]
+            
         jobs.append({
             "Inst_name": inst,
             "csv_path": csv_idx[inst_key],
@@ -507,7 +517,7 @@ def run_all_instances_parallel():
 
 def main():
     """Run the batch experiment from the command line."""
-    run_all_instances_parallel()
+    run_selected_instances()
 
 if __name__ == "__main__":
     main()

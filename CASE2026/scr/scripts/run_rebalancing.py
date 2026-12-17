@@ -324,7 +324,7 @@ def solve_rebalancing(df: pd.DataFrame,
 
         # Variance
         m.addConstr(Vext[s] == gp.quicksum(sigma_dict[i]**2 * z[i, s] for i in tasks if area_dict[i] == 0), name=f"Vext_def_{s}")
-        m.addConstr(Vint[s] == gp.quicksum(sigma_dict[i]**2 * z[i, s] for i in tasks if area_dict[i] == 0), name=f"Vint_def_{s}")
+        m.addConstr(Vint[s] == gp.quicksum(sigma_dict[i]**2 * z[i, s] for i in tasks if area_dict[i] == 1), name=f"Vint_def_{s}")
         m.addConstr(V[s]    == Vext[s] + Vint[s], name=f"V_def_{s}")
 
         # A single worker has CT capacity; two workers have 2*CT in total.

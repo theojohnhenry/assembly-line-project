@@ -3,3 +3,4 @@ __pycache__/
 .DS_Store
 gurobi.lic
 CASE2026/results/test*/
+CLAUDE.md

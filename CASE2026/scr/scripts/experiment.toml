@@ -11,7 +11,7 @@ input      = "../../data/generated_extended_instances"
 time_limit = 120
 
 [rebalancing]
-input               = "../../results/stochastic_exp1/balancing"   # = <folders.output>/balancing; keep in sync with folders.output. Was ../../data/balanced_instances
+input               = "../../results/stochastic_exp1/balancing"   # = <folders.output>/balancing; keep in sync with folders.output
 time_limit_try      = 120
 time_limit_final    = 300
 variability_level   = "low"     # low, high, random

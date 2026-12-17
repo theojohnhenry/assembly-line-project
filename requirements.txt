@@ -1,4 +1,4 @@
-gurobipy==13.0.2
+gurobipy==14.0.0
 numpy==2.4.1
 pandas==2.3.3
 python-dateutil==2.9.0.post0

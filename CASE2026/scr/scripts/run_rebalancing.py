@@ -283,6 +283,7 @@ def solve_rebalancing(df: pd.DataFrame,
     Vext = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="Vext")
     Vint = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="Vint")
     V = m.addVars(stations, vtype=GRB.CONTINUOUS, lb=0.0, name="V")
+    SD, SDext, SDint = {}, {}, {}  # standard deviations, filled per station below
 
     devT_ext = m.addVars(stations, lb=0.0, name="devT_ext")
     devT_int = m.addVars(stations, lb=0.0, name="devT_int")
@@ -335,9 +336,18 @@ def solve_rebalancing(df: pd.DataFrame,
         # m.addConstr(Wint[s] <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
 
         # Chance-constrained formulation
-        m.addConstr(W[s] + z_alpha * nlfunc.sqrt(V[s]) <= cycle_time * (2 - u[s]), name=f"station_capacity_{s}")
-        m.addConstr(Wext[s] + z_alpha * nlfunc.sqrt(Vext[s]) <= cycle_time * (1 + u[s]), name=f"area_cap_ext_{s}")
-        m.addConstr(Wint[s] + z_alpha * nlfunc.sqrt(Vint[s]) <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
+        # sqrt goes through helper variables (y = sqrt(x)): Gurobi <14 rejects sqrt inside
+        # an inequality, and Gurobi 14 accepts it but does not enforce it reliably.
+        SD[s]    = m.addVar(lb=0.0, name=f"SD[{s}]")
+        SDext[s] = m.addVar(lb=0.0, name=f"SDext[{s}]")
+        SDint[s] = m.addVar(lb=0.0, name=f"SDint[{s}]")
+        m.addConstr(SD[s]    == nlfunc.sqrt(V[s]),    name=f"SD_def_{s}")
+        m.addConstr(SDext[s] == nlfunc.sqrt(Vext[s]), name=f"SDext_def_{s}")
+        m.addConstr(SDint[s] == nlfunc.sqrt(Vint[s]), name=f"SDint_def_{s}")
+
+        m.addConstr(W[s] + z_alpha * SD[s] <= cycle_time * (2 - u[s]), name=f"station_capacity_{s}")
+        m.addConstr(Wext[s] + z_alpha * SDext[s] <= cycle_time * (1 + u[s]), name=f"area_cap_ext_{s}")
+        m.addConstr(Wint[s] + z_alpha * SDint[s] <= cycle_time * (1 + u[s]), name=f"area_cap_int_{s}")
 
         # External-area deviations are active only at two-worker stations.
         m.addConstr(devT_ext[s] >=  Wext[s] - Tavg - Mwork * u[s])
